@@ -1,0 +1,83 @@
+# ==============================================================================
+# CLASS COMMENTS: DEVELOPMENT DOCKER COMPOSE CONFIGURATION
+# Course: Web Frameworks (Sem 5)
+# Practical: Containerization with Docker and Docker Compose (Development Mode)
+#
+# USAGE:
+# docker compose -f docker-compose.dev.yml up --build
+#
+# PEDAGOGICAL HIGHLIGHTS:
+# - Bind mounts (`.:/app`) map local source code directly into the container,
+#   allowing live updates without rebuilding the image on every change.
+# - Anonymous volumes (`/app/node_modules`) prevent the host node_modules from
+#   overriding the container's Linux-native installed modules.
+# ==============================================================================
+
+services:
+  mongo:
+    image: mongo:7.0
+    container_name: taskmanager-dev-mongodb
+    restart: unless-stopped
+    ports:
+      - "27017:27017"
+    environment:
+      MONGO_INITDB_DATABASE: taskmanager
+    volumes:
+      - mongo_dev_data:/data/db
+    networks:
+      - taskmanager-dev-net
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  server:
+    image: node:20-alpine
+    container_name: taskmanager-dev-server
+    working_dir: /app
+    volumes:
+      - .:/app
+      - /app/node_modules
+    ports:
+      - "5000:5000"
+    environment:
+      NODE_ENV: development
+      PORT: 5000
+      MONGODB_URI: mongodb://mongo:27017/taskmanager
+      MONGODB_DB_NAME: taskmanager
+      CACHE_TTL_SECONDS: 60
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4o-mini}
+    depends_on:
+      mongo:
+        condition: service_healthy
+    command: sh -c "npm install && node --watch server.js"
+    networks:
+      - taskmanager-dev-net
+
+  frontend:
+    image: node:20-alpine
+    container_name: taskmanager-dev-frontend
+    working_dir: /app
+    volumes:
+      - .:/app
+      - /app/node_modules
+    ports:
+      - "5173:5173"
+    environment:
+      NODE_ENV: development
+    depends_on:
+      - server
+    command: sh -c "npm install && npx vite --host 0.0.0.0"
+    networks:
+      - taskmanager-dev-net
+
+volumes:
+  mongo_dev_data:
+    driver: local
+
+networks:
+  taskmanager-dev-net:
+    driver: bridge

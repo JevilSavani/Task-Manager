@@ -1,3 +1,14 @@
+/**
+ * ==============================================================================
+ * CLASS COMMENTS: IN-MEMORY CACHE SERVICE
+ * Course: Web Frameworks (Sem 5)
+ * Practical: In-Memory Caching & Containerization
+ * Description: Manages in-memory cache operations using node-cache for task
+ *              collections and single task queries, tracking hit/miss statistics
+ *              and invalidation lifecycles.
+ * ==============================================================================
+ */
+
 import NodeCache from 'node-cache'
 
 const cacheTtlSeconds = Number.parseInt(

@@ -1,3 +1,13 @@
+/**
+ * ==============================================================================
+ * CLASS COMMENTS: EVENT-DRIVEN NOTIFICATION SERVICE
+ * Course: Web Frameworks (Sem 5)
+ * Practical: Asynchronous Event Emitters & Containerization
+ * Description: Implements decoupled asynchronous event-driven task notifications
+ *              using Node.js EventEmitter.
+ * ==============================================================================
+ */
+
 import { EventEmitter } from 'node:events'
 
 export const taskEvents = new EventEmitter()

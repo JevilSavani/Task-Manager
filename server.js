@@ -1,4 +1,18 @@
+/**
+ * ==============================================================================
+ * CLASS COMMENTS: TASK MANAGER API & APPLICATION SERVER
+ * Course: Web Frameworks (Sem 5)
+ * Practical: Containerization with Docker and Docker Compose
+ * Description: Express REST API server with in-memory caching (node-cache),
+ *              MongoDB database persistence, event-driven task notifications,
+ *              container health probes, and static production asset delivery.
+ * ==============================================================================
+ */
+
 import 'dotenv/config'
+import fs from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import express from 'express'
 import { MongoClient, ObjectId } from 'mongodb'
 import { taskEvents } from './notifications.js'
@@ -9,6 +23,10 @@ import {
   invalidateTaskCaches,
   taskCache,
 } from './cache.js'
+
+const __filename = fileURLToPath(import.meta.url)
+const __dirname = path.dirname(__filename)
+const distPath = path.join(__dirname, 'dist')
 
 const app = express()
 const PORT = process.env.PORT || 5000
@@ -159,6 +177,18 @@ function getCacheStats() {
 
 app.get(['/api/cache/stats', '/api/tasks/cache/stats'], (req, res) => {
   res.status(200).json(getCacheStats())
+})
+
+/**
+ * Container health probe endpoint
+ * Responds with 200 OK for Docker HEALTHCHECK instruction and orchestration monitors.
+ */
+app.get(['/health', '/api/health'], (req, res) => {
+  res.status(200).json({
+    status: 'healthy',
+    timestamp: new Date().toISOString(),
+    uptime: process.uptime(),
+  })
 })
 
 app.post('/api/ai/task-description', async (req, res) => {
@@ -344,6 +374,19 @@ app.delete('/api/tasks/:id', async (req, res, next) => {
     next(err)
   }
 })
+
+// Serve static client assets in production if built 'dist' directory exists
+if (fs.existsSync(distPath)) {
+  app.use(express.static(distPath))
+
+  // Single Page Application (SPA) client-side routing fallback (Express 5 compatible)
+  app.use((req, res, next) => {
+    if (req.method !== 'GET' || req.path.startsWith('/api')) {
+      return next()
+    }
+    res.sendFile(path.join(distPath, 'index.html'))
+  })
+}
 
 app.use((req, res) => {
   res.status(404).json({ error: 'Route not found' })

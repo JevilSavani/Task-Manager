@@ -1,0 +1,122 @@
+# ==============================================================================
+# CLASS COMMENTS: DOCKER COMPOSE CONFIGURATION
+# Course: Web Frameworks (Sem 5)
+# Practical: Containerization with Docker and Docker Compose
+# Architecture: Multi-Container Microservice Stack
+#               - app: Node.js Express API + React Production Client
+#               - mongo: Official MongoDB 7.0 Database Engine
+#               - mongo-express: Web GUI for Database Inspection & Grading
+#
+# KEY CONCEPTS DEMONSTRATED:
+# 1. Service Orchestration: Defines and manages multiple related containers as
+#    a unified application stack via declarative YAML configuration.
+# 2. Service Discovery & Internal DNS: Containers communicate over an isolated
+#    bridge network using service names (e.g., 'mongo:27017') rather than static IPs.
+# 3. Data Persistence with Volumes: Named volume 'mongo_data' preserves database
+#    records across container restarts, updates, and removals.
+# 4. Dependency Ordering with Health Probes: The 'app' service waits for the
+#    'mongo' database engine to become fully healthy before launching.
+# ==============================================================================
+
+services:
+  # ----------------------------------------------------------------------------
+  # SERVICE 1: Database (MongoDB)
+  # ----------------------------------------------------------------------------
+  mongo:
+    image: mongo:7.0
+    container_name: taskmanager-mongodb
+    restart: unless-stopped
+    ports:
+      # Host:Container port mapping (exposing port allows host tools like Compass to connect)
+      - "27017:27017"
+    environment:
+      # Initial database name created on startup
+      MONGO_INITDB_DATABASE: taskmanager
+    volumes:
+      # Named persistent volume mounted to MongoDB data directory
+      - mongo_data:/data/db
+    networks:
+      - taskmanager-net
+    healthcheck:
+      # Verifies MongoDB is ready to accept read/write commands
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  # ----------------------------------------------------------------------------
+  # SERVICE 2: Full-Stack Application (Express Server + React Frontend)
+  # ----------------------------------------------------------------------------
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: taskmanager-app
+    restart: unless-stopped
+    ports:
+      # Maps port 5000 on host to container port 5000
+      - "5000:5000"
+    environment:
+      NODE_ENV: production
+      PORT: 5000
+      # Uses Docker internal DNS name 'mongo' to connect to the database service
+      MONGODB_URI: mongodb://mongo:27017/taskmanager
+      MONGODB_DB_NAME: taskmanager
+      CACHE_TTL_SECONDS: 60
+      # Forward optional OpenAI credentials from host environment if present
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4o-mini}
+    depends_on:
+      # Wait for MongoDB to pass its healthcheck before launching the app
+      mongo:
+        condition: service_healthy
+    networks:
+      - taskmanager-net
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5000/health').then(r => r.ok ? process.exit(0) : process.exit(1)).catch(() => process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+  # ----------------------------------------------------------------------------
+  # SERVICE 3: Web GUI for MongoDB Inspection (mongo-express)
+  # Ideal for laboratory demonstrations, evaluations, and inspecting collections.
+  # ----------------------------------------------------------------------------
+  mongo-express:
+    image: mongo-express:latest
+    container_name: taskmanager-mongo-express
+    restart: unless-stopped
+    ports:
+      # Access web database dashboard at http://localhost:8081
+      - "8081:8081"
+    environment:
+      # Connection pointer to the 'mongo' database container
+      ME_CONFIG_MONGODB_SERVER: mongo
+      ME_CONFIG_MONGODB_PORT: 27017
+      ME_CONFIG_MONGODB_ENABLE_ADMIN: "true"
+      # Basic authentication credentials for web GUI access
+      ME_CONFIG_BASICAUTH_USERNAME: admin
+      ME_CONFIG_BASICAUTH_PASSWORD: pass
+    depends_on:
+      mongo:
+        condition: service_healthy
+    networks:
+      - taskmanager-net
+
+# ------------------------------------------------------------------------------
+# PERSISTENT STORAGE (VOLUMES)
+# ------------------------------------------------------------------------------
+volumes:
+  # Managed by Docker; stores MongoDB database files outside container lifecycles
+  mongo_data:
+    driver: local
+
+# ------------------------------------------------------------------------------
+# NETWORK TOPOLOGY
+# ------------------------------------------------------------------------------
+networks:
+  # User-defined isolated bridge network providing automatic DNS resolution
+  taskmanager-net:
+    driver: bridge

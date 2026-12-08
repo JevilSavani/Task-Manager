@@ -1,48 +1,144 @@
-<<<<<<< HEAD
-# React + Vite
+# Task Manager System
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+Full-stack Task Manager application built with **React + Vite** on the frontend and an **Express.js** REST API with **MongoDB** persistence, **in-memory caching (`node-cache`)**, and decoupled **event-driven notifications**.
 
-Currently, two official plugins are available:
+---
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+## Architecture Overview
 
-## React Compiler
+- **Frontend**: React 19 SPA built with Vite, featuring route lazy-loading, responsive UI, cache benchmarking dashboard, and AI assistance.
+- **Backend**: Express REST API exposing CRUD endpoints for tasks, health checks, and cache statistics.
+- **Database**: MongoDB (Atlas cloud cluster or containerized MongoDB 7.0 engine).
+- **Caching**: `node-cache` in-memory caching with automatic write-invalidation and cache statistics.
+- **Notifications**: Decoupled asynchronous `EventEmitter` listening for task lifecycle events.
+- **Containerization**: Production multi-stage `Dockerfile` and `docker-compose.yml` multi-container orchestration.
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+---
 
-## Expanding the ESLint configuration
+## Running with Docker & Docker Compose (Recommended)
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
-=======
-# Task Manager API
+Make sure [Docker](https://www.docker.com/) is installed and running on your system.
 
-Simple Node + Express API with a static frontend for managing tasks (in-memory storage).
+### 1. Start the Complete Stack with Docker Compose
 
-Run:
+To launch the full stack (App + MongoDB + Mongo-Express UI):
 
 ```bash
-cd "task-manager-api"
-npm install
-npm start
+docker compose up -d --build
 ```
 
-API endpoints:
-- `GET /api/tasks` - list tasks
-- `GET /api/tasks/:id` - get task
-- `POST /api/tasks` - create task { title, description }
-- `PUT /api/tasks/:id` - update task fields
-- `DELETE /api/tasks/:id` - delete task
+### 2. Access the Running Services
 
-Open http://localhost:5000 in your browser to use the simple frontend.
->>>>>>> 5f91b96a8ea14e07cd95dfebcf774faef04e027e
+- **Task Manager App**: [http://localhost:5000](http://localhost:5000)
+- **Container Health Check**: [http://localhost:5000/health](http://localhost:5000/health)
+- **Cache Dashboard**: [http://localhost:5000/cache-dashboard](http://localhost:5000/cache-dashboard)
+- **Mongo-Express Database GUI**: [http://localhost:8081](http://localhost:8081)
+  - Username: `admin`
+  - Password: `pass`
 
-## AI task descriptions
+### 3. Check Container Status and Logs
 
-The create-task form can generate a concise description from a task title using
-the OpenAI API. Configure `OPENAI_API_KEY` in the backend `.env` file (never in
-frontend code). `OPENAI_MODEL` is optional and defaults to `gpt-4o-mini`.
+```bash
+# Check running containers
+docker compose ps
 
-If the AI service is unavailable or times out, the form displays an error and
-tasks can still be created with a manually entered description.
+# View real-time logs
+docker compose logs -f
+
+# View logs specifically for the app service
+docker compose logs -f app
+```
+
+### 4. Stop the Containers
+
+```bash
+# Stop containers while preserving database volume
+docker compose down
+
+# Stop containers and remove volumes (clean reset)
+docker compose down -v
+```
+
+---
+
+## Building and Running with Standalone Dockerfile
+
+To build and run just the application container:
+
+```bash
+# Build the production Docker image
+docker build -t taskmanager:latest .
+
+# Run the container (connecting to your MongoDB instance)
+docker run -d \
+  --name taskmanager \
+  -p 5000:5000 \
+  -e MONGODB_URI="mongodb+srv://<user>:<password>@<cluster>/taskmanager" \
+  taskmanager:latest
+```
+
+---
+
+## Local Development (Without Docker)
+
+### Prerequisites
+
+- Node.js 20+
+- npm 10+
+- MongoDB URI configured in `.env`
+
+### Installation & Execution
+
+```bash
+# Install dependencies
+npm install
+
+# Start Express API server (port 5000)
+npm run server
+
+# In a separate terminal, start Vite frontend dev server (port 5173)
+npm run dev
+```
+
+Run tests and linter:
+
+```bash
+# Run automated tests
+npm test
+
+# Run ESLint check
+npm run lint
+
+# Build production bundle
+npm run build
+```
+
+---
+
+## API Endpoints
+
+| Method | Endpoint | Description | Cache Policy |
+| :--- | :--- | :--- | :--- |
+| `GET` | `/health` | Container health probe | No cache |
+| `GET` | `/api/tasks` | Retrieve all tasks | Cached (`tasks:all`, TTL 60s) |
+| `GET` | `/api/tasks/:id` | Retrieve single task | Cached (`tasks:<id>`, TTL 60s) |
+| `POST` | `/api/tasks` | Create task `{ title, description, assignedUser }` | Invalidates cache |
+| `PUT` | `/api/tasks/:id` | Update task fields | Invalidates cache |
+| `DELETE` | `/api/tasks/:id` | Delete task | Invalidates cache |
+| `GET` | `/api/cache/stats` | Cache hit/miss/invalidation statistics | Real-time stats |
+| `POST` | `/api/ai/task-description` | Generate description with OpenAI | Live API proxy |
+
+---
+
+## AI Task Descriptions (Optional)
+
+Configure `OPENAI_API_KEY` in your `.env` or pass it in `docker-compose.yml`. `OPENAI_MODEL` defaults to `gpt-4o-mini`. If unconfigured, the UI continues to function smoothly with manual descriptions.
+
+---
+
+## Academic Documentation
+
+- [DOCKER.md](DOCKER.md) - Containerization with Docker & Docker Compose (Lab Report & Class Notes)
+- [CACHE-PERFORMANCE.md](CACHE-PERFORMANCE.md) - In-Memory Caching Benchmarks (`node-cache`)
+- [PERFORMANCE.md](PERFORMANCE.md) - Route Lazy-Loading Performance Measurements
+- [MATURITY.md](MATURITY.md) - Richardson Maturity Model (RMM) Evaluation
