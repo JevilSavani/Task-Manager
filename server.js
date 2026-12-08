@@ -37,13 +37,9 @@ const OPENAI_API_KEY = process.env.OPENAI_API_KEY
 const OPENAI_MODEL = process.env.OPENAI_MODEL || 'gpt-4o-mini'
 const AI_REQUEST_TIMEOUT_MS = 15_000
 
-if (!MONGODB_URI) {
-  console.error('Missing MONGODB_URI. Add it to a .env file before starting.')
-  process.exit(1)
-}
-
-const client = new MongoClient(MONGODB_URI)
+let client
 let tasksCollection
+let connectPromise = null
 
 function formatTask(task) {
   return {
@@ -71,13 +67,42 @@ function setCacheHeaders(res, cacheState, cacheKey, startedAt) {
 }
 
 async function connectToDatabase() {
-  await client.connect()
+  if (tasksCollection) {
+    return tasksCollection
+  }
 
-  const db = client.db(DB_NAME)
-  tasksCollection = db.collection(TASKS_COLLECTION)
-  await tasksCollection.createIndex({ createdAt: -1 })
+  if (!MONGODB_URI) {
+    throw new Error('Missing MONGODB_URI environment variable.')
+  }
 
-  console.log(`Connected to MongoDB database "${DB_NAME}"`)
+  if (!connectPromise) {
+    connectPromise = (async () => {
+      client = new MongoClient(MONGODB_URI)
+      await client.connect()
+
+      const db = client.db(DB_NAME)
+      const collection = db.collection(TASKS_COLLECTION)
+      await collection.createIndex({ createdAt: -1 })
+      tasksCollection = collection
+
+      console.log(`Connected to MongoDB database "${DB_NAME}"`)
+      return collection
+    })().catch((err) => {
+      connectPromise = null
+      throw err
+    })
+  }
+
+  return connectPromise
+}
+
+async function ensureDatabase(req, res, next) {
+  try {
+    await connectToDatabase()
+    next()
+  } catch (err) {
+    next(err)
+  }
 }
 
 app.use(express.json())
@@ -85,6 +110,13 @@ app.use(express.json())
 app.use((req, res, next) => {
   console.log(`${req.method} ${req.url} - ${new Date().toISOString()}`)
   next()
+})
+
+app.use('/api/tasks', (req, res, next) => {
+  if (req.path === '/cache/stats') {
+    return next()
+  }
+  return ensureDatabase(req, res, next)
 })
 
 app.get('/api/tasks', async (req, res, next) => {
@@ -398,11 +430,18 @@ app.use((err, req, res, next) => {
   res.status(500).json({ error: 'Something went wrong' })
 })
 
-connectToDatabase()
-  .then(() => {
-    app.listen(PORT, () => console.log(`Server running on port ${PORT}`))
-  })
-  .catch((err) => {
-    console.error('Failed to connect to MongoDB:', err)
-    process.exit(1)
-  })
+const isDirectRun =
+  process.argv[1] && path.resolve(process.argv[1]) === __filename
+
+if (isDirectRun && !process.env.VERCEL) {
+  connectToDatabase()
+    .then(() => {
+      app.listen(PORT, () => console.log(`Server running on port ${PORT}`))
+    })
+    .catch((err) => {
+      console.error('Failed to connect to MongoDB:', err)
+      process.exit(1)
+    })
+}
+
+export default app
